@@ -1,0 +1,11 @@
+{
+    "id": "empty-playlist",
+    "name": "Empty Playlist",
+    "description": "Playlist sin pistas válidas",
+    "owner": "Test User",
+    "created_at": "20-12-2023",
+    "track_ids": [
+        "nonexistent1.mp3",
+        "nonexistent2.mp3"
+    ]
+}

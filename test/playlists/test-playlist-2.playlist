@@ -1,0 +1,13 @@
+{
+    "id": "test-playlist-2",
+    "name": "Test Playlist 2",
+    "description": "Playlist con pistas válidas e inválidas",
+    "owner": "Test User",
+    "created_at": "15-06-2024",
+    "track_ids": [
+        "1s.mp3",
+        "nonexistent.mp3",
+        "2s.mp3",
+        "another-missing.mp3"
+    ]
+}

@@ -1,0 +1,5 @@
+/media
+*.mp3
+!test/media/*.mp3
+*.zip
+__pycache__

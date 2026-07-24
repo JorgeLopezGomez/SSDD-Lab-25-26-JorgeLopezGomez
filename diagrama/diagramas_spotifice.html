@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diagramas de Secuencia - Spotifice</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        header {
+            text-align: center;
+            color: white;
+            margin-bottom: 40px;
+        }
+        
+        header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+        
+        .diagram-section {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        
+        .diagram-section:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 40px rgba(0,0,0,0.4);
+        }
+        
+        .diagram-section h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 1.8em;
+            border-bottom: 3px solid #667eea;
+            padding-bottom: 10px;
+        }
+        
+        .diagram-section p {
+            color: #555;
+            margin-bottom: 20px;
+            line-height: 1.6;
+            font-size: 1.05em;
+        }
+        
+        .mermaid {
+            display: flex;
+            justify-content: center;
+            background: #f9f9f9;
+            border-radius: 8px;
+            padding: 20px;
+            border: 1px solid #e0e0e0;
+            overflow-x: auto;
+        }
+        
+        footer {
+            text-align: center;
+            color: white;
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid rgba(255,255,255,0.3);
+            font-size: 0.9em;
+        }
+        
+        .legend {
+            background: #f0f4ff;
+            border-left: 4px solid #667eea;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 4px;
+            color: #333;
+        }
+        
+        .legend strong {
+            color: #667eea;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📡 Diagramas de Flujo: IceStorm en Spotifice (Hito 3)</h1>
+            <p>Canales de eventos para descubrimiento y búsqueda distribuida</p>
+        </header>
+
+        <!-- DISCOVERY TOPIC SECTION -->
+        <div class="diagram-section">
+            <h2>1️⃣ DiscoveryTopic - Anuncios de Presencia</h2>
+            
+            <div class="legend">
+                <strong>🎯 Objetivo:</strong> Mantener un inventario en tiempo real de qué componentes (MediaServer y MediaRender) están activos. Los servidores y renders anuncian su presencia periódicamente mediante eventos <code>server_up()</code>, permitiendo que el MediaDirectory los registre sin necesidad de configuraciones estáticas.
+            </div>
+            
+            <p>
+                <strong>Flujo de trabajo:</strong>
+            </p>
+            <ul style="margin: 15px 0 15px 20px; color: #555;">
+                <li><strong>Suscripción:</strong> MediaDirectory se suscribe al DiscoveryTopic nada más arrancar (mediante <code>subscribeAndGetPublisher</code>).</li>
+                <li><strong>Arranque de componentes:</strong> Al ejecutarse la función <code>main()</code> de MediaServer y MediaRender, estos obtienen el Proxy del Topic y derivan el Proxy Publicador correspondiente (<code>getPublisher</code>).</li>
+                <li><strong>Hilos dedicados (AnnouncerThread):</strong> El programa principal lanza un hilo dedicado y le inyecta el proxy publicador.</li>
+                <li><strong>Publicación periódica:</strong> Cada N segundos, los hilos AnnouncerThread publican el evento <code>server_up(proxy)</code> en el canal.</li>
+                <li><strong>Recepción:</strong> IceStorm replica el evento al MediaDirectory, que actualiza su inventario.</li>
+            </ul>
+            
+            <div class="mermaid">
+sequenceDiagram
+    participant D as MediaDirectory:<br/>Directory & AnnounceListener
+    participant IS as IceStorm<br/>(TopicManager)
+    participant DT as DiscoveryTopic
+    participant MS as MediaServer:<br/>Main
+    participant TH_S as MediaServer:<br/>AnnouncerThread
+    participant MR as MediaRender:<br/>Main
+    participant TH_R as MediaRender:<br/>AnnouncerThread
+
+    Note over D, DT: Inicialización del Directorio
+    D->>IS: create/retrieve("DiscoveryTopic")
+    IS--)D: DiscoveryTopic Proxy
+    D->>DT: subscribeAndGetPublisher(DirectoryProxy)
+    
+    Note over MS, TH_S: Arranque de un MediaServer
+    MS->>IS: retrieve("DiscoveryTopic")
+    IS--)MS: DiscoveryTopic Proxy
+    MS->>DT: getPublisher()
+    DT--)MS: Publisher Proxy
+    MS->>TH_S: Start(Publisher Proxy)
+    
+    Note over MR, TH_R: Arranque de un MediaRender
+    MR->>IS: retrieve("DiscoveryTopic")
+    IS--)MR: DiscoveryTopic Proxy
+    MR->>DT: getPublisher()
+    DT--)MR: Publisher Proxy
+    MR->>TH_R: Start(Publisher Proxy)
+
+    loop Cada N segundos (Announcer)
+        TH_S->>DT: server_up(server_proxy)
+        DT--)D: server_up(server_proxy)
+        Note right of D: ✅ Actualiza/renueva servidor en inventario
+        
+        TH_R->>DT: server_up(render_proxy)
+        DT--)D: server_up(render_proxy)
+        Note right of D: ✅ Actualiza/renueva render en inventario
+    end
+            </div>
+        </div>
+
+        <!-- FINDER TOPIC SECTION -->
+        <div class="diagram-section">
+            <h2>2️⃣ FinderTopic - Búsqueda de Medios</h2>
+            
+            <div class="legend">
+                <strong>🎯 Objetivo:</strong> Permitir a los clientes buscar canciones o playlists en el sistema distribuido sin conocer qué servidor las tiene. Utiliza un patrón de <strong>multicast + callback asíncrono</strong>: la petición se broadcast a todos los servidores, y solo quien tiene el recurso responde directamente al cliente.
+            </div>
+            
+            <p>
+                <strong>Flujo de trabajo:</strong>
+            </p>
+            <ul style="margin: 15px 0 15px 20px; color: #555;">
+                <li><strong>Suscripción:</strong> MediaServer se suscribe al FinderTopic durante su inicio usando su Proxy (<code>subscribeAndGetPublisher</code>).</li>
+                <li><strong>Petición multicast:</strong> MediaControl obtiene el publicador del canal (<code>getPublisher</code>) y publica una búsqueda (<code>find_track(track_id, callback_proxy)</code>).</li>
+                <li><strong>Broadcast automático:</strong> IceStorm envía la petición a <strong>todos</strong> los MediaServer suscritos simultáneamente.</li>
+                <li><strong>Respuesta selectiva:</strong> Solo el servidor que tiene el track responde mediante callback directo al oyente (<code>track_found(track_info, server_proxy)</code>).</li>
+                <li><strong>Cliente informado:</strong> El Listener interno de MediaControl recibe la respuesta asíncrona y la aplicación ya sabe a qué servidor conectarse para descargar el audio.</li>
+            </ul>
+            
+            <div class="mermaid">
+sequenceDiagram
+    participant MC as MediaControl:<br/>Main (Cliente)
+    participant IS as IceStorm<br/>(TopicManager)
+    participant FT as FinderTopic
+    participant MS1 as MediaServer 1:<br/>MediaFinder & MusicLibrary
+    participant MS2 as MediaServer 2:<br/>MediaFinder & MusicLibrary
+    participant ML as MediaControl:<br/>MediaFinderListener
+
+    Note over MS1, MS2: Los servidores se suscriben al arrancar
+    MS1->>IS: retrieve("FinderTopic")
+    IS--)MS1: FinderTopic Proxy
+    MS1->>FT: subscribeAndGetPublisher(MS1_Proxy)
+    
+    MS2->>IS: retrieve("FinderTopic")
+    IS--)MS2: FinderTopic Proxy
+    MS2->>FT: subscribeAndGetPublisher(MS2_Proxy)
+
+    Note over MC, FT: El cliente busca una pista
+    MC->>ML: Crea objeto Ice local (Callback)
+    MC->>IS: retrieve("FinderTopic")
+    IS--)MC: FinderTopic Proxy
+    MC->>FT: getPublisher()
+    FT--)MC: Publisher Proxy (Para MediaFinder)
+    
+    MC->>FT: find_track("song_123", Callback_Proxy)
+    Note right of MC: 📡 Multicast a través de IceStorm
+    
+    FT--)MS1: find_track("song_123", Callback_Proxy)
+    FT--)MS2: find_track("song_123", Callback_Proxy)
+    
+    Note over MS1: 🔍 Busca en MusicLibrary: No lo encuentra
+    Note over MS2: 🔍 Busca en MusicLibrary: ¡Lo tiene!
+    
+    MS2->>ML: track_found(track_info, MS2_Proxy)
+    Note right of ML: ✅ Respuesta asíncrona directa al cliente
+            </div>
+        </div>
+
+        <!-- REPRODUCCION V0 SECTION -->
+        <div class="diagram-section">
+            <h2>3️⃣ Flujo de Reproducción Básico (v0)</h2>
+            <div class="legend">
+                <strong>🎯 Objetivo:</strong> Muestra el flujo clásico de reproducción donde el <code>MediaControl</code> enlaza las piezas, carga la pista y ordena reproducir. El hilo interno del reproductor es el que pide los trozos de audio continuamente al servidor.
+            </div>
+            
+            <p>
+                <strong>Flujo de trabajo:</strong>
+            </p>
+            <ul style="margin: 15px 0 15px 20px; color: #555;">
+                <li><strong>Vinculación:</strong> MediaControl enlaza el MediaRender con el MediaServer mediante <code>bind_media_server(server)</code>.</li>
+                <li><strong>Carga:</strong> Se especifica qué pista reproducir usando <code>load_track(track_id)</code>.</li>
+                <li><strong>Apertura de stream:</strong> Al llamar a <code>play()</code>, se abre un stream en el servidor (<code>open_stream(track_id, render_idty)</code>).</li>
+                <li><strong>Configuración del callback:</strong> El PlaybackController configura el hilo del reproductor con <code>configure(get_chunk_hook)</code>, pasándole la función de callback.</li>
+                <li><strong>Confirmación:</strong> El hilo responde confirmando que está listo.</li>
+                <li><strong>Activación:</strong> El hilo activa el stream internamente y comienza el bucle de lectura.</li>
+                <li><strong>Loop de audio:</strong> El hilo pide periódicamente trozos de audio al servidor mediante <code>get_audio_chunk()</code> hasta que la pista termina.</li>
+            </ul>
+            
+            <div class="mermaid">
+sequenceDiagram
+    participant MC as MediaControl
+    participant RC as MediaRender:<br/>RenderConnectivity
+    participant CM as MediaRender:<br/>ContentManager
+    participant PC as MediaRender:<br/>PlaybackController
+    participant SM as MediaServer:<br/>StreamManager
+    participant TH as MediaRender:<br/>Thread (Player)
+
+    MC->>RC: bind_media_server(server)
+    RC--)MC: return
+    MC->>CM: load_track(track_id)
+    CM--)MC: return
+    MC->>PC: play()
+    PC->>SM: open_stream(track_id, render_idty)
+    SM--)PC: return
+    PC->>TH: configure(get_chunk_hook)
+    TH--)PC: return
+    PC->>TH: confirm_play_starts()
+    TH--)PC: confirmado
+    PC--)MC: return
+    
+    loop Durante la reproducción
+        TH->>SM: get_audio_chunk(render_idty, size)
+        SM--)TH: AudioChunk
+    end
+            </div>
+        </div>
+
+        <!-- AUTENTICACION V2 SECTION -->
+        <div class="diagram-section">
+            <h2>4️⃣ Autenticación Sesiones Seguras (v2)</h2>
+            <div class="legend">
+                <strong>🎯 Objetivo:</strong> Muestra la evolución en el Hito 2. En lugar de usar un <code>StreamManager</code> global, el <code>MediaControl</code> se autentica primero en el <code>AuthManager</code>. Si tiene éxito, se crea un objeto <code>SecureStreamManager</code> específico para esa sesión que luego se inyecta en el Render.
+            </div>
+            
+            <p>
+                <strong>Flujo de trabajo:</strong>
+            </p>
+            <ul style="margin: 15px 0 15px 20px; color: #555;">
+                <li><strong>Autenticación:</strong> MediaControl envía credenciales (usuario, contraseña) junto con el Render al <code>AuthManager</code>.</li>
+                <li><strong>Validación:</strong> El AuthManager verifica las credenciales contra la base de datos de usuarios.</li>
+                <li><strong>Creación de sesión:</strong> Si la autenticación es exitosa, se crea un nuevo objeto <code>SecureStreamManager</code> específico para esa sesión.</li>
+                <li><strong>Retorno del proxy:</strong> El AuthManager devuelve un proxy al <code>SecureStreamManager</code> para que MediaControl lo use en futuras operaciones.</li>
+                <li><strong>Vinculación segura:</strong> MediaControl envía el SecureStreamManager (en lugar del StreamManager) al Render mediante <code>bind_media_server()</code>.</li>
+                <li><strong>Reproducción autenticada:</strong> Ahora todas las operaciones de streaming van a través del SecureStreamManager, manteniendo la sesión autenticada.</li>
+            </ul>
+            
+            <div class="mermaid">
+sequenceDiagram
+    participant MC as MediaControl
+    participant AM as MediaServer:<br/>AuthManager (factory)
+    participant RC as MediaRender:<br/>RenderConnectivity
+    participant CM as MediaRender:<br/>ContentManager
+    participant PC as MediaRender:<br/>PlaybackController
+    participant SSM as SecureStreamManager
+
+    MC->>AM: authenticate(render, username, pass)
+    AM->>SSM: creates object
+    AM--)MC: SecureStreamManager (proxy)
+    
+    MC->>RC: bind_media_server(server, stream_manager)
+    RC--)MC: return
+    
+    MC->>CM: load_track(track_id)
+    CM--)MC: return
+    
+    MC->>PC: play()
+    PC->>SSM: open_stream(track_id)
+    SSM--)PC: return
+            </div>
+        </div>
+
+        <footer>
+            <p><strong>Spotifice - Diagramas de Secuencia</strong></p>
+            <p>Jorge López Gómez • Mayo 2026</p>
+        </footer>
+    </div>
+
+    <script>
+        mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'loose' });
+        mermaid.contentLoaded();
+    </script>
+</body>
+</html>

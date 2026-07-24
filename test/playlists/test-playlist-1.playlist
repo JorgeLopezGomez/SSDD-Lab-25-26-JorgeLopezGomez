@@ -1,0 +1,12 @@
+{
+    "id": "test-playlist-1",
+    "name": "Test Playlist 1",
+    "description": "Playlist de prueba con 3 pistas válidas",
+    "owner": "Test User",
+    "created_at": "01-01-2024",
+    "track_ids": [
+        "1s.mp3",
+        "2s.mp3",
+        "4s.mp3"
+    ]
+}
